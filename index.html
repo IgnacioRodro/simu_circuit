@@ -2,14 +2,297 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <title>Simuladores de circuitos</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Modelos mentales en análisis de circuitos</title>
+  <meta name="description" content="Simuladores interactivos para la enseñanza de circuitos desde modelos mentales y representación visual de tensión e intensidad.">
+  <style>
+    :root{
+      --bg: #f5f4f0;
+      --card: #ffffff;
+      --text: #1a1a18;
+      --muted: #7b786f;
+      --line: rgba(0,0,0,0.10);
+      --shadow: 0 10px 30px rgba(0,0,0,0.06);
+      --accent: #2f6fed;
+      --accent-soft: rgba(47,111,237,0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .wrap {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 40px 20px 56px;
+    }
+
+    .hero {
+      background: linear-gradient(180deg, rgba(255,255,255,0.88), rgba(255,255,255,0.96));
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      box-shadow: var(--shadow);
+      padding: 36px 36px 32px;
+      margin-bottom: 24px;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      font-size: 13px;
+      color: var(--muted);
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 6px 10px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(32px, 5vw, 52px);
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      max-width: 780px;
+    }
+
+    .lead {
+      margin: 0;
+      max-width: 760px;
+      font-size: 18px;
+      color: var(--muted);
+    }
+
+    .intro {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 18px;
+      margin: 24px 0 0;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px 18px 16px;
+    }
+
+    .panel h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .panel p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      gap: 10px 14px;
+      margin-top: 12px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .legend span strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0,1fr));
+      gap: 18px;
+      margin-top: 22px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      min-height: 280px;
+    }
+
+    .card .tag {
+      display: inline-block;
+      align-self: flex-start;
+      font-size: 12px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-radius: 999px;
+      padding: 6px 10px;
+      margin-bottom: 14px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+
+    .card h3 {
+      margin: 0 0 10px;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+    }
+
+    .card p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 44ch;
+    }
+
+    .bullets {
+      margin: 0 0 22px;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .bullets li + li { margin-top: 6px; }
+
+    .actions {
+      margin-top: auto;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      appearance: none;
+      border: 0;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 15px;
+      transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: var(--text);
+      color: #fff;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.10);
+    }
+
+    .btn-secondary {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--line);
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .footer {
+      margin-top: 28px;
+      color: var(--muted);
+      font-size: 14px;
+      text-align: center;
+    }
+
+    @media (max-width: 820px) {
+      .intro,
+      .grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero {
+        padding: 26px 22px 22px;
+      }
+
+      .card {
+        min-height: auto;
+      }
+    }
+  </style>
 </head>
 <body>
-  <h1>Simuladores de modelos mentales</h1>
+  <main class="wrap">
+    <section class="hero">
+      <div class="eyebrow">Simuladores interactivos · docencia en ingeniería</div>
+      <h1>Modelos mentales para la enseñanza del análisis de circuitos</h1>
+      <p class="lead">
+        Colección de simuladores pensados para explorar circuitos básicos desde una representación visual consistente:
+        grosor como corriente, color como tensión y flujo como intuición física del sistema.
+      </p>
 
-  <ul>
-    <li><a href="./divisor.html">Divisor de tensión</a></li>
-    <li><a href="./puente_wheatstone.html">Puente de Wheatstone</a></li>
-  </ul>
+      <div class="intro">
+        <article class="panel">
+          <h2>Propósito</h2>
+          <p>
+            Estos materiales no sustituyen el análisis formal, sino que lo acompañan. La idea es que el estudiante
+            pueda anticipar comportamientos, comparar ramas, identificar nodos y comprender el papel de las resistencias
+            antes de entrar en la resolución algebraica.
+          </p>
+        </article>
+
+        <article class="panel">
+          <h2>Leyenda visual</h2>
+          <div class="legend">
+            <span><strong>Grosor</strong> = intensidad</span>
+            <span><strong>Color</strong> = tensión</span>
+            <span><strong>Puntos</strong> = flujo de carga</span>
+            <span><strong>Gradiente</strong> = caída de tensión</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <div class="tag">Escena 1</div>
+        <h3>Divisor</h3>
+        <p>
+          Simulador de un circuito con una resistencia en serie y dos ramas en paralelo. Permite observar cómo
+          cambia la tensión del nodo intermedio y cómo se reparte la corriente entre caminos alternativos.
+        </p>
+        <ul class="bullets">
+          <li>Comparación visual entre serie y paralelo</li>
+          <li>Reparto de corriente en función de la resistencia</li>
+          <li>Lectura inmediata de la tensión en el nodo A</li>
+        </ul>
+        <div class="actions">
+          <a class="btn btn-primary" href="./divisor.html">Abrir simulador</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="tag">Escena 2</div>
+        <h3>Puente de Wheatstone</h3>
+        <p>
+          Simulador de una topología más rica, útil para explorar equilibrio, diferencia de potencial entre nodos
+          y aparición o desaparición de corriente en la rama central del puente.
+        </p>
+        <ul class="bullets">
+          <li>Visualización del equilibrio del puente</li>
+          <li>Sentido y magnitud de la corriente en la rama central</li>
+          <li>Relación entre simetría estructural y comportamiento eléctrico</li>
+        </ul>
+        <div class="actions">
+          <a class="btn btn-primary" href="./puente_wheatstone.html">Abrir simulador</a>
+        </div>
+      </article>
+    </section>
+
+    <footer class="footer">
+      Repositorio de recursos abiertos para visualización conceptual de circuitos básicos.
+    </footer>
+  </main>
 </body>
 </html>
