@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Divisor — Modelos Mentales</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #f5f4f0;
+    color: #1a1a18;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 32px 16px;
+  }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    border: 0.5px solid rgba(0,0,0,0.12);
+    padding: 28px 28px 24px;
+    max-width: 740px;
+    width: 100%;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.07);
+  }
+  h1 {
+    font-size: 18px;
+    font-weight: 500;
+    margin-bottom: 4px;
+    color: #1a1a18;
+  }
+  .subtitle {
+    font-size: 15px;
+    color: #888780;
+    margin-bottom: 20px;
+  }
+  canvas { display: block; width: 100%; border-radius: 8px; }
+  .ctrls { padding: 14px 0 0; }
+  .row {
+    display: flex; align-items: center; gap: 10px; margin: 6px 0;
+  }
+  .row span:first-child {
+    font-size: 15px; color: #5f5e5a; min-width: 130px;
+  }
+  .row input[type=range] {
+    flex: 1;
+    -webkit-appearance: none;
+    height: 4px;
+    border-radius: 2px;
+    background: #d3d1c7;
+    outline: none;
+    cursor: pointer;
+  }
+  .row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    border: 1.5px solid #888780;
+    cursor: pointer;
+  }
+  .val {
+    font-size: 15px; font-weight: 500;
+    min-width: 44px; text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: #1a1a18;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    padding: 14px 0 0;
+  }
+  .stat {
+    background: #f5f4f0;
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .stat .lbl { font-size: 15px; color: #888780; }
+  .stat .num { font-size: 16px; font-weight: 500; margin-top: 4px; color: #1a1a18; }
+  .footer {
+    font-size: 15px;
+    color: #b4b2a9;
+    text-align: center;
+    margin-top: 16px;
+  }
+  @media (max-width: 500px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .row span:first-child { min-width: 90px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Divisor</h1>
+  <p class="subtitle">Modelos mentales — R₁ serie + R₂‖R₃ paralelo · 12 V</p>
+
+  <canvas id="c" width="680" height="420"></canvas>
+
+  <div class="ctrls">
+    <div class="row"><span>R₁ (serie)</span><input type="range" id="s1" min="1" max="10" step="0.5" value="3"><span class="val" id="l1">3 Ω</span></div>
+    <div class="row"><span>R₂ (paralelo A)</span><input type="range" id="s2" min="1" max="10" step="0.5" value="4"><span class="val" id="l2">4 Ω</span></div>
+    <div class="row"><span>R₃ (paralelo B)</span><input type="range" id="s3" min="1" max="10" step="0.5" value="8"><span class="val" id="l3">8 Ω</span></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="lbl">Tensión en nodo</div><div class="num" id="sVn">—</div></div>
+    <div class="stat"><div class="lbl">Corriente total</div><div class="num" id="sIt">—</div></div>
+    <div class="stat"><div class="lbl">Corriente en R₂</div><div class="num" id="sI2">—</div></div>
+    <div class="stat"><div class="lbl">Corriente en R₃</div><div class="num" id="sI3">—</div></div>
+  </div>
+
+  <p class="footer">Grosor = corriente &nbsp;·&nbsp; Color = tensión (rojo = alto, azul = bajo) &nbsp;·&nbsp; Puntos = flujo de carga</p>
+</div>
+
+<script>
+(()=>{
+const cvs=document.getElementById('c');
+const ctx=cvs.getContext('2d');
+if(!CanvasRenderingContext2D.prototype.roundRect){
+  CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){
+    this.beginPath();this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);
+    this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);
+    this.arcTo(x,y,x+w,y,r);this.closePath();
+  };
+}
+
+const BX=82,TY=90,BOT=372;
+const JX=318,RX=462;
+const R1xa=140,R1xb=258;
+const R2ya=174,R2yb=294;
+const R3ya=174,R3yb=294;
+const VS=12;
+let R1=3,R2=4,R3=8;
+
+function phys(){
+  const Rp=R2*R3/(R2+R3),Rt=R1+Rp,It=VS/Rt;
+  const Vn=It*Rp,I2=Vn/R2,I3=Vn/R3;
+  return{It,Vn,I2,I3};
+}
+function vc(V){
+  const t=Math.max(0,Math.min(1,V/VS));
+  return`hsl(${Math.round(220*(1-t))},76%,${Math.round(43+12*t)}%)`;
+}
+function thk(I,It){return 2+11*(I/It);}
+
+function seg(x1,y1,x2,y2,V1,V2,I,It){
+  const g=ctx.createLinearGradient(x1,y1,x2,y2);
+  g.addColorStop(0,vc(V1));g.addColorStop(1,vc(V2));
+  ctx.save();ctx.lineCap='round';ctx.lineWidth=thk(I,It);ctx.strokeStyle=g;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.restore();
+}
+function arw(x1,y1,x2,y2,V,I,It){
+  const dx=x2-x1,dy=y2-y1,l=Math.sqrt(dx*dx+dy*dy);
+  if(l<28)return;
+  const mx=(x1+x2)/2,my=(y1+y2)/2,ux=dx/l,uy=dy/l,s=thk(I,It)*0.42+4;
+  ctx.save();ctx.fillStyle=vc(V);ctx.globalAlpha=0.72;
+  ctx.beginPath();
+  ctx.moveTo(mx+ux*s,my+uy*s);
+  ctx.lineTo(mx-ux*s-uy*s*0.6,my-uy*s+ux*s*0.6);
+  ctx.lineTo(mx-ux*s+uy*s*0.6,my-uy*s-ux*s*0.6);
+  ctx.closePath();ctx.fill();ctx.restore();
+}
+function resH(cx,y,val,label){
+  const bw=52,bh=28;
+  ctx.save();
+  ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,0.2)';ctx.lineWidth=1.5;
+  ctx.roundRect(cx-bw/2,y-bh/2,bw,bh,5);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#888780';ctx.font='400 15px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(val+'Ω',cx,y);
+  ctx.fillStyle='#1a1a18';ctx.font='500 15px system-ui,sans-serif';
+  ctx.fillText(label,cx,y-bh/2-9);
+  ctx.restore();
+}
+function resV(x,cy,val,label,side){
+  const bw=44,bh=52;
+  ctx.save();
+  ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,0.2)';ctx.lineWidth=1.5;
+  ctx.roundRect(x-bw/2,cy-bh/2,bw,bh,5);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#888780';ctx.font='400 15px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(val+'Ω',x,cy);
+  const lx=side==='left'?x-bw/2-10:x+bw/2+10;
+  ctx.fillStyle='#1a1a18';ctx.font='500 15px system-ui,sans-serif';
+  ctx.textAlign=side==='left'?'right':'left';
+  ctx.fillText(label,lx,cy);
+  ctx.restore();
+}
+function battery(x,y1,y2){
+  const my=(y1+y2)/2;
+  ctx.save();ctx.lineCap='round';
+  [[15,2.5],[9,1.2],[15,2.5],[9,1.2]].forEach(([hw,lw],i)=>{
+    ctx.lineWidth=lw;ctx.strokeStyle='#888780';
+    ctx.beginPath();ctx.moveTo(x-hw,my-14+i*10);ctx.lineTo(x+hw,my-14+i*10);ctx.stroke();
+  });
+  ctx.font='500 15px system-ui,sans-serif';ctx.textAlign='center';
+  ctx.fillStyle=vc(VS);ctx.textBaseline='bottom';ctx.fillText('+12V',x,y1-4);
+  ctx.fillStyle=vc(0);ctx.textBaseline='top';ctx.fillText('0V',x,y2+4);
+  ctx.restore();
+}
+function colorbar(){
+  const x=620,y1=TY,y2=BOT,w=12;
+  const g=ctx.createLinearGradient(0,y1,0,y2);
+  g.addColorStop(0,   vc(VS));
+  g.addColorStop(0.25,vc(VS*0.75));
+  g.addColorStop(0.5, vc(VS*0.5));
+  g.addColorStop(0.75,vc(VS*0.25));
+  g.addColorStop(1,   vc(0));
+  ctx.save();ctx.fillStyle=g;ctx.fillRect(x,y1,w,y2-y1);
+  ctx.strokeStyle='rgba(0,0,0,0.1)';ctx.lineWidth=0.5;ctx.strokeRect(x,y1,w,y2-y1);
+  ctx.font='400 15px system-ui,sans-serif';ctx.textAlign='left';
+  ctx.fillStyle=vc(VS);ctx.textBaseline='top';ctx.fillText('12V',x+w+3,y1);
+  ctx.fillStyle=vc(VS*0.5);ctx.textBaseline='middle';ctx.fillText('V↑',x+w+3,(y1+y2)/2);
+  ctx.fillStyle=vc(0);ctx.textBaseline='bottom';ctx.fillText('0V',x+w+3,y2);
+  ctx.restore();
+}
+function ndot(x,y,V,r){
+  ctx.save();ctx.beginPath();ctx.arc(x,y,r||5.5,0,Math.PI*2);
+  ctx.fillStyle=vc(V);ctx.fill();ctx.restore();
+}
+
+function mkPaths(){
+  const p2=[[BX,TY],[R1xa,TY],[R1xb,TY],[JX,TY],[JX,BOT],[BX,BOT],[BX,TY]];
+  const p3=[[BX,TY],[R1xa,TY],[R1xb,TY],[JX,TY],[RX,TY],[RX,BOT],[JX,BOT],[BX,BOT],[BX,TY]];
+  return{p2,p3};
+}
+function plen(path){
+  let l=0;for(let i=1;i<path.length;i++){
+    const dx=path[i][0]-path[i-1][0],dy=path[i][1]-path[i-1][1];
+    l+=Math.sqrt(dx*dx+dy*dy);
+  }return l;
+}
+function ppos(path,len,t){
+  let rem=t%len;if(rem<0)rem+=len;
+  for(let i=1;i<path.length;i++){
+    const dx=path[i][0]-path[i-1][0],dy=path[i][1]-path[i-1][1];
+    const s=Math.sqrt(dx*dx+dy*dy);
+    if(rem<=s+1e-6){const f=s?rem/s:0;return[path[i-1][0]+f*dx,path[i-1][1]+f*dy];}
+    rem-=s;
+  }return path[path.length-1];
+}
+
+let parts=[],raf,prev=null;
+function initParts(p){
+  const{p2,p3}=mkPaths();
+  const l2=plen(p2),l3=plen(p3);
+  const N2=Math.max(4,Math.round(p.I2*5.5));
+  const N3=Math.max(3,Math.round(p.I3*5.5));
+  parts=[];
+  for(let i=0;i<N2;i++) parts.push({path:p2,len:l2,t:(i/N2)*l2,spd:88});
+  for(let i=0;i<N3;i++) parts.push({path:p3,len:l3,t:(i/N3)*l3,spd:88});
+}
+function frame(ts){
+  if(!prev)prev=ts;
+  const dt=Math.min((ts-prev)/1000,.05);prev=ts;
+  parts.forEach(p=>{p.t=(p.t+p.spd*dt)%p.len;});
+  draw();raf=requestAnimationFrame(frame);
+}
+
+function draw(){
+  const p=phys();const{It,Vn,I2,I3}=p;
+  ctx.clearRect(0,0,680,420);
+
+  seg(BX,TY,R1xa,TY,VS,VS,It,It);
+  arw(BX,TY,R1xa,TY,VS,It,It);
+  seg(R1xa,TY,R1xb,TY,VS,Vn,It,It);
+  seg(R1xb,TY,JX,TY,Vn,Vn,It,It);
+  arw(R1xb,TY,JX,TY,Vn,It,It);
+  seg(JX,TY,RX,TY,Vn,Vn,I3,It);
+  arw(JX,TY,RX,TY,Vn,I3,It);
+  seg(JX,TY,JX,BOT,Vn,0,I2,It);
+  arw(JX,TY,JX,BOT,Vn*.5,I2,It);
+  seg(RX,TY,RX,BOT,Vn,0,I3,It);
+  arw(RX,TY,RX,BOT,Vn*.5,I3,It);
+  seg(RX,BOT,JX,BOT,0,0,I3,It);
+  arw(RX,BOT,JX,BOT,0,I3,It);
+  seg(JX,BOT,BX,BOT,0,0,It,It);
+  arw(JX,BOT,BX,BOT,0,It,It);
+  seg(BX,BOT,BX,TY,0,VS,It,It);
+  arw(BX,BOT,BX,TY,VS*.5,It,It);
+
+  resH((R1xa+R1xb)/2,TY,R1,'R₁','up');
+  battery(BX,TY,BOT);
+  colorbar();
+  resV(RX,(R3ya+R3yb)/2,R3,'R₃','right');
+  battery(BX,TY,BOT);
+  colorbar();
+  resV(JX,(R2ya+R2yb)/2,R2,'R₂','right');
+  battery(BX,TY,BOT);
+  colorbar();
+
+  ndot(JX,TY,Vn,5.5);
+  ctx.save();
+  ctx.font='500 15px system-ui,sans-serif';ctx.textAlign='left';ctx.textBaseline='bottom';
+  ctx.fillStyle=vc(Vn);ctx.fillText(Vn.toFixed(1)+'V — nodo A',JX+10,TY-4);
+  ctx.restore();
+  ndot(JX,BOT,0,4);
+
+  ctx.save();
+  ctx.font='400 15px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='#888780';
+  const msg=R2<R3?`R₂ < R₃ → más corriente por R₂ (${I2.toFixed(2)}A) que por R₃ (${I3.toFixed(2)}A)`
+    :R2>R3?`R₃ < R₂ → más corriente por R₃ (${I3.toFixed(2)}A) que por R₂ (${I2.toFixed(2)}A)`
+    :`R₂ = R₃ → corriente igual en ambas ramas`;
+  ctx.fillText(msg,340,404);
+  ctx.restore();
+
+  ctx.save();ctx.globalAlpha=0.88;
+  parts.forEach(pt=>{
+    const[px,py]=ppos(pt.path,pt.len,pt.t);
+    ctx.beginPath();ctx.arc(px,py,3,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,0.92)';ctx.fill();
+  });
+  ctx.restore();
+}
+
+function update(){
+  const p=phys();
+  document.getElementById('sVn').textContent=p.Vn.toFixed(2)+' V';
+  document.getElementById('sIt').textContent=p.It.toFixed(2)+' A';
+  document.getElementById('sI2').textContent=p.I2.toFixed(2)+' A';
+  document.getElementById('sI3').textContent=p.I3.toFixed(2)+' A';
+  cancelAnimationFrame(raf);prev=null;initParts(p);
+  raf=requestAnimationFrame(frame);
+}
+
+['s1','s2','s3'].forEach((id,i)=>{
+  document.getElementById(id).addEventListener('input',function(){
+    const v=+this.value;
+    document.getElementById('l'+(i+1)).textContent=v+'Ω';
+    if(i===0)R1=v;else if(i===1)R2=v;else R3=v;
+    update();
+  });
+});
+
+update();
+})();
+</script>
+</body>
+</html>

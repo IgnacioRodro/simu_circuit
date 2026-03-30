@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Puente de Wheatstone — Modelos Mentales</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #f5f4f0;
+    color: #1a1a18;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 32px 16px;
+  }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    border: 0.5px solid rgba(0,0,0,0.12);
+    padding: 28px 28px 24px;
+    max-width: 740px;
+    width: 100%;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.07);
+  }
+  h1 { font-size: 18px; font-weight: 500; margin-bottom: 4px; color: #1a1a18; }
+  .subtitle { font-size: 15px; color: #888780; margin-bottom: 20px; }
+  canvas { display: block; width: 100%; border-radius: 8px; }
+  .ctrls { padding: 14px 0 0; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .row span:first-child { font-size: 15px; color: #5f5e5a; min-width: 145px; }
+  .row input[type=range] {
+    flex: 1; -webkit-appearance: none; height: 4px; border-radius: 2px;
+    background: #d3d1c7; outline: none; cursor: pointer;
+  }
+  .row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; border: 1.5px solid #888780; cursor: pointer;
+  }
+  .val { font-size: 15px; font-weight: 500; min-width: 48px; text-align: right;
+    font-variant-numeric: tabular-nums; color: #1a1a18; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 14px 0 0; }
+  .stat { background: #f5f4f0; border-radius: 8px; padding: 10px 12px; }
+  .stat .lbl { font-size: 15px; color: #888780; }
+  .stat .num { font-size: 15px; font-weight: 500; margin-top: 4px; color: #1a1a18; }
+  .footer { font-size: 15px; color: #b4b2a9; text-align: center; margin-top: 16px; }
+  @media (max-width: 520px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .row span:first-child { min-width: 100px; font-size: 15px; }
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Puente de Wheatstone</h1>
+  <p class="subtitle">Modelos mentales — R₁R₃ (rama izq.) · R₂R₄ (rama der.) · Rx (puente) · 12 V</p>
+
+  <canvas id="c" width="680" height="510"></canvas>
+
+  <div class="ctrls">
+    <div class="row"><span>R₁ (sup. izquierda)</span><input type="range" id="s1" min="1" max="10" step="0.5" value="3"><span class="val" id="l1">3 Ω</span></div>
+    <div class="row"><span>R₂ (sup. derecha)</span><input type="range" id="s2" min="1" max="10" step="0.5" value="5"><span class="val" id="l2">5 Ω</span></div>
+    <div class="row"><span>R₃ (inf. izquierda)</span><input type="range" id="s3" min="1" max="10" step="0.5" value="6"><span class="val" id="l3">6 Ω</span></div>
+    <div class="row"><span>R₄ (inf. derecha)</span><input type="range" id="s4" min="1" max="10" step="0.5" value="4"><span class="val" id="l4">4 Ω</span></div>
+    <div class="row"><span>Rx (puente central)</span><input type="range" id="s5" min="0.5" max="20" step="0.5" value="5"><span class="val" id="l5">5 Ω</span></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="lbl">Tensión nodo B</div><div class="num" id="sVB">—</div></div>
+    <div class="stat"><div class="lbl">Tensión nodo C</div><div class="num" id="sVC">—</div></div>
+    <div class="stat"><div class="lbl">Corriente en Rx</div><div class="num" id="sIRx">—</div></div>
+    <div class="stat"><div class="lbl">Estado del puente</div><div class="num" id="sEq">—</div></div>
+  </div>
+
+  <p class="footer">Grosor = corriente &nbsp;·&nbsp; Color = tensión (rojo = alto, azul = bajo) &nbsp;·&nbsp; Puntos = flujo de carga</p>
+</div>
+
+<script>
+(()=>{
+const cvs=document.getElementById('c');
+const ctx=cvs.getContext('2d');
+
+if(!CanvasRenderingContext2D.prototype.roundRect){
+  CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){
+    this.beginPath();this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);
+    this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);
+    this.arcTo(x,y,x+w,y,r);this.closePath();
+  };
+}
+
+// Layout
+const BATX=55, AX=340, AY=72, BX=175, BY=258, CX=505, CY=258, DX=340, DY=440;
+const VS=12;
+let R1=3,R2=5,R3=6,R4=4,Rx=5;
+
+// Physics: nodal analysis at B and C
+// a·VB - b·VC = VS/R1
+// -b·VB + c·VC = VS/R2
+function phys(){
+  const b=1/Rx, a=1/R1+1/R3+1/Rx, c=1/R2+1/R4+1/Rx;
+  const det=a*c-b*b;
+  const VB=VS*(c/R1+b/R2)/det;
+  const VC=VS*(a/R2+b/R1)/det;
+  const IR1=(VS-VB)/R1, IR2=(VS-VC)/R2;
+  const IR3=VB/R3,      IR4=VC/R4;
+  const IRx=(VB-VC)/Rx;
+  const Itot=IR1+IR2;
+  return{VB,VC,IR1,IR2,IR3,IR4,IRx,Itot};
+}
+
+// Color: hue 240(blue,0V)→120(green,6V)→0(red,12V)
+function vc(V){
+  const t=Math.max(0,Math.min(1,V/VS));
+  return`hsl(${Math.round(240*(1-t))},80%,45%)`;
+}
+function thk(I,It){return 2+11*(Math.abs(I)/It);}
+
+function seg(x1,y1,x2,y2,V1,V2,I,It){
+  const g=ctx.createLinearGradient(x1,y1,x2,y2);
+  g.addColorStop(0,vc(V1));g.addColorStop(1,vc(V2));
+  ctx.save();ctx.lineCap='round';ctx.lineWidth=thk(I,It);ctx.strokeStyle=g;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.restore();
+}
+
+function arw(x1,y1,x2,y2,V,I,It){
+  if(Math.abs(I)<0.015)return;
+  const dx=x2-x1,dy=y2-y1,l=Math.sqrt(dx*dx+dy*dy);
+  if(l<24)return;
+  const mx=(x1+x2)/2,my=(y1+y2)/2,ux=dx/l,uy=dy/l,s=thk(I,It)*0.42+4;
+  ctx.save();ctx.fillStyle=vc(V);ctx.globalAlpha=0.72;
+  ctx.beginPath();
+  ctx.moveTo(mx+ux*s,my+uy*s);
+  ctx.lineTo(mx-ux*s-uy*s*0.6,my-uy*s+ux*s*0.6);
+  ctx.lineTo(mx-ux*s+uy*s*0.6,my-uy*s-ux*s*0.6);
+  ctx.closePath();ctx.fill();ctx.restore();
+}
+
+// Resistor box on a diagonal segment (rotated canvas)
+function resDiag(x1,y1,x2,y2,val,label){
+  const mx=(x1+x2)/2, my=(y1+y2)/2;
+  let angle=Math.atan2(y2-y1,x2-x1);
+  if(angle>Math.PI/2) angle-=Math.PI;
+  if(angle<-Math.PI/2) angle+=Math.PI;
+  const bw=52,bh=36;
+  ctx.save();ctx.translate(mx,my);ctx.rotate(angle);
+  ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,0.2)';ctx.lineWidth=1.5;
+  ctx.roundRect(-bw/2,-bh/2,bw,bh,5);ctx.fill();ctx.stroke();
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='#1a1a18';ctx.font='500 15px system-ui,sans-serif';
+  ctx.fillText(label,0,-8);
+  ctx.fillStyle='#888780';ctx.font='400 15px system-ui,sans-serif';
+  ctx.fillText(val+'Ω',0,9);
+  ctx.restore();
+}
+
+// Resistor box horizontal (for Rx)
+function resH(cx,y,val,label){
+  const bw=54,bh=36;
+  ctx.save();
+  ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,0.2)';ctx.lineWidth=1.5;
+  ctx.roundRect(cx-bw/2,y-bh/2,bw,bh,5);ctx.fill();ctx.stroke();
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='#1a1a18';ctx.font='500 15px system-ui,sans-serif';ctx.fillText(label,cx,y-8);
+  ctx.fillStyle='#888780';ctx.font='400 15px system-ui,sans-serif';ctx.fillText(val+'Ω',cx,y+9);
+  ctx.restore();
+}
+
+function battery(x,y1,y2){
+  const my=(y1+y2)/2;
+  ctx.save();ctx.lineCap='round';
+  [[15,2.5],[9,1.2],[15,2.5],[9,1.2]].forEach(([hw,lw],i)=>{
+    ctx.lineWidth=lw;ctx.strokeStyle='#888780';
+    ctx.beginPath();ctx.moveTo(x-hw,my-14+i*10);ctx.lineTo(x+hw,my-14+i*10);ctx.stroke();
+  });
+  ctx.font='500 15px system-ui,sans-serif';ctx.textAlign='center';
+  ctx.fillStyle=vc(VS);ctx.textBaseline='bottom';ctx.fillText('+12V',x,y1-4);
+  ctx.fillStyle=vc(0);ctx.textBaseline='top';ctx.fillText('0V',x,y2+4);
+  ctx.restore();
+}
+
+function colorbar(){
+  const x=622,y1=AY,y2=DY,w=12;
+  const g=ctx.createLinearGradient(0,y1,0,y2);
+  g.addColorStop(0,   vc(VS));
+  g.addColorStop(0.25,vc(VS*0.75));
+  g.addColorStop(0.5, vc(VS*0.5));
+  g.addColorStop(0.75,vc(VS*0.25));
+  g.addColorStop(1,   vc(0));
+  ctx.save();ctx.fillStyle=g;ctx.fillRect(x,y1,w,y2-y1);
+  ctx.strokeStyle='rgba(0,0,0,0.1)';ctx.lineWidth=0.5;ctx.strokeRect(x,y1,w,y2-y1);
+  ctx.font='400 15px system-ui,sans-serif';ctx.textAlign='left';
+  ctx.fillStyle=vc(VS);ctx.textBaseline='top';ctx.fillText('12V',x+w+3,y1);
+  ctx.fillStyle=vc(VS*0.5);ctx.textBaseline='middle';ctx.fillText('V↑',x+w+3,(y1+y2)/2);
+  ctx.fillStyle=vc(0);ctx.textBaseline='bottom';ctx.fillText('0V',x+w+3,y2);
+  ctx.restore();
+}
+
+function ndot(x,y,V,r){
+  ctx.save();ctx.beginPath();ctx.arc(x,y,r||5.5,0,Math.PI*2);
+  ctx.fillStyle=vc(V);ctx.fill();ctx.restore();
+}
+
+// Particle system — one set of particles per wire segment
+let parts=[];
+
+function getSegs(p){
+  const{VB,VC,IR1,IR2,IR3,IR4,IRx,Itot}=p;
+  const b2c=IRx>=0;
+  return[
+    {x1:BATX,y1:AY, x2:AX,  y2:AY,  I:Itot},
+    {x1:AX,  y1:AY, x2:BX,  y2:BY,  I:IR1},
+    {x1:AX,  y1:AY, x2:CX,  y2:CY,  I:IR2},
+    b2c
+      ?{x1:BX,y1:BY,x2:CX,y2:CY,I:Math.abs(IRx)}
+      :{x1:CX,y1:CY,x2:BX,y2:BY,I:Math.abs(IRx)},
+    {x1:BX,  y1:BY, x2:DX,  y2:DY,  I:IR3},
+    {x1:CX,  y1:CY, x2:DX,  y2:DY,  I:IR4},
+    {x1:DX,  y1:DY, x2:BATX,y2:DY,  I:Itot},
+    {x1:BATX,y1:DY, x2:BATX,y2:AY,  I:Itot},
+  ];
+}
+
+function initParts(p){
+  parts=getSegs(p).map(s=>{
+    const dx=s.x2-s.x1,dy=s.y2-s.y1;
+    const len=Math.sqrt(dx*dx+dy*dy);
+    const n=Math.max(2,Math.round(s.I/p.Itot*9));
+    return{...s,len,pos:Array.from({length:n},(_,i)=>i/n*len)};
+  });
+}
+
+let raf,prev=null;
+
+function frame(ts){
+  if(!prev)prev=ts;
+  const dt=Math.min((ts-prev)/1000,0.05);prev=ts;
+  const p=phys();
+  parts.forEach(t=>{
+    const spd=85*(t.I/p.Itot);
+    t.pos=t.pos.map(x=>(x+spd*dt)%t.len);
+  });
+  draw(p);
+  raf=requestAnimationFrame(frame);
+}
+
+function draw(p){
+  const{VB,VC,IR1,IR2,IR3,IR4,IRx,Itot}=p;
+  ctx.clearRect(0,0,680,510);
+
+  // --- wires ---
+  seg(BATX,AY,AX,AY,VS,VS,Itot,Itot);
+  arw(BATX,AY,AX,AY,VS,Itot,Itot);
+
+  seg(AX,AY,BX,BY,VS,VB,IR1,Itot);
+  arw(AX,AY,BX,BY,(VS+VB)/2,IR1,Itot);
+
+  seg(AX,AY,CX,CY,VS,VC,IR2,Itot);
+  arw(AX,AY,CX,CY,(VS+VC)/2,IR2,Itot);
+
+  // Rx — direction flips with sign of IRx
+  if(IRx>=0){
+    seg(BX,BY,CX,CY,VB,VC,Math.abs(IRx),Itot);
+    arw(BX,BY,CX,CY,(VB+VC)/2,Math.abs(IRx),Itot);
+  } else {
+    seg(CX,CY,BX,BY,VC,VB,Math.abs(IRx),Itot);
+    arw(CX,CY,BX,BY,(VC+VB)/2,Math.abs(IRx),Itot);
+  }
+
+  seg(BX,BY,DX,DY,VB,0,IR3,Itot);
+  arw(BX,BY,DX,DY,VB/2,IR3,Itot);
+
+  seg(CX,CY,DX,DY,VC,0,IR4,Itot);
+  arw(CX,CY,DX,DY,VC/2,IR4,Itot);
+
+  seg(DX,DY,BATX,DY,0,0,Itot,Itot);
+  arw(DX,DY,BATX,DY,0,Itot,Itot);
+
+  seg(BATX,DY,BATX,AY,0,VS,Itot,Itot);
+  arw(BATX,DY,BATX,AY,VS*0.5,Itot,Itot);
+
+  // --- components (drawn on top of wires) ---
+  resDiag(AX,AY,BX,BY,R1,'R₁');
+  battery(BATX,AY,DY);
+  colorbar();
+  resDiag(AX,AY,CX,CY,R2,'R₂');
+  battery(BATX,AY,DY);
+  colorbar();
+  resH((BX+CX)/2,BY,Rx,'Rx');
+  battery(BATX,AY,DY);
+  colorbar();
+  resDiag(BX,BY,DX,DY,R3,'R₃');
+  battery(BATX,AY,DY);
+  colorbar();
+  resDiag(CX,CY,DX,DY,R4,'R₄');
+  battery(BATX,AY,DY);
+  colorbar();
+
+  // --- nodes ---
+  ndot(AX,AY,VS,5.5);
+  ndot(BX,BY,VB,5.5);
+  ndot(CX,CY,VC,5.5);
+  ndot(DX,DY,0,4.5);
+
+  // Node labels
+  ctx.save();ctx.font='500 15px system-ui,sans-serif';
+  ctx.fillStyle=vc(VS);ctx.textAlign='center';ctx.textBaseline='bottom';
+  ctx.fillText('A — 12V',AX,AY-10);
+  ctx.fillStyle=vc(VB);ctx.textAlign='right';ctx.textBaseline='middle';
+  ctx.fillText('B — '+VB.toFixed(1)+'V',BX-10,BY);
+  ctx.fillStyle=vc(VC);ctx.textAlign='left';ctx.textBaseline='middle';
+  ctx.fillText('C — '+VC.toFixed(1)+'V',CX+10,CY);
+  ctx.fillStyle=vc(0);ctx.textAlign='center';ctx.textBaseline='top';
+  ctx.fillText('D — 0V',DX,DY+10);
+  ctx.restore();
+
+  // Insight text
+  ctx.save();ctx.font='400 15px system-ui,sans-serif';
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#888780';
+  const aIRx=Math.abs(IRx);
+  const balanced=R1*R4===R2*R3;
+  const msg=aIRx<0.005
+    ?'Puente equilibrado — I(Rx) ≈ 0 · Condición: R₁·R₄ = R₂·R₃'
+    :IRx>0
+    ?`Corriente B → C en Rx (${IRx.toFixed(3)} A) — VB > VC`
+    :`Corriente C → B en Rx (${aIRx.toFixed(3)} A) — VC > VB`;
+  ctx.fillText(msg,320,493);
+  ctx.restore();
+
+  // --- particles ---
+  ctx.save();ctx.globalAlpha=0.9;
+  parts.forEach(t=>{
+    if(!t.len)return;
+    t.pos.forEach(d=>{
+      const f=d/t.len;
+      ctx.beginPath();ctx.arc(t.x1+f*(t.x2-t.x1),t.y1+f*(t.y2-t.y1),3,0,Math.PI*2);
+      ctx.fillStyle='rgba(255,255,255,0.92)';ctx.fill();
+    });
+  });
+  ctx.restore();
+}
+
+function update(){
+  const p=phys();
+  document.getElementById('sVB').textContent=p.VB.toFixed(2)+' V';
+  document.getElementById('sVC').textContent=p.VC.toFixed(2)+' V';
+  const s=p.IRx>=0?'+':'';
+  document.getElementById('sIRx').textContent=s+p.IRx.toFixed(3)+' A';
+  const aIRx=Math.abs(p.IRx);
+  document.getElementById('sEq').textContent=
+    aIRx<0.005?'Equilibrado':p.IRx>0?'B → C':'C → B';
+  cancelAnimationFrame(raf);prev=null;initParts(p);
+  raf=requestAnimationFrame(frame);
+}
+
+const ids=['s1','s2','s3','s4','s5'];
+const vals=[()=>R1,(v)=>{R1=v;},(v)=>{R2=v;},(v)=>{R3=v;},(v)=>{R4=v;},(v)=>{Rx=v;}];
+ids.forEach((id,i)=>{
+  document.getElementById(id).addEventListener('input',function(){
+    const v=+this.value;
+    document.getElementById('l'+(i+1)).textContent=v+'Ω';
+    if(i===0)R1=v;else if(i===1)R2=v;else if(i===2)R3=v;else if(i===3)R4=v;else Rx=v;
+    update();
+  });
+});
+
+update();
+})();
+</script>
+</body>
+</html>
